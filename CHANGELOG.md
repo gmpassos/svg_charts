@@ -44,6 +44,13 @@ Fixes:
   has none, unless `up:` says otherwise.
 - **`Histogram`:** a bin of one value (every value equal) is labelled with it,
   not `1–1`.
+- **A 2.5 tick step kept its halves:** such a step went through the
+  whole-number rounding, so 7.5 became 8. The ticks were unevenly spaced
+  (`8, 10, 13`), and the axis could start above the data. Short plots (under
+  ~96 px) use two intervals, where 2.5 is common.
+- **Line breaks in attributes:** a hint's lines (`data-hint`) are written with
+  `&#10;`, since an XML parser (a standalone `.svg`, `DOMParser` with
+  `image/svg+xml`) turns a raw line break in an attribute into a space.
 
 ## 0.2.0
 
