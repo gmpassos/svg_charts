@@ -84,7 +84,10 @@ void main() {
         trendValues: const [40, 42, 39, 47, 52, 50, 58],
       ).render(),
     );
-    expect(textsOf(root), contains('▲ +12% vs. yesterday'));
+    // Cut to the room the sparkline leaves beside it (it once ran over
+    // the sparkline); the tile's hint keeps it whole.
+    expect(textsOf(root), contains(allOf(startsWith('▲ +12%'), endsWith('…'))));
+    expect(hintsOf(root).single, contains('+12% vs. yesterday'));
   });
 
   test('the theming custom properties exist', () {

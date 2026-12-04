@@ -2,12 +2,21 @@
 /// output, and an element buffer.
 library;
 
-/// The characters [escapeXml] escapes: compiled once, as every label,
-/// attribute and hint of every chart is checked against it.
-final _xmlSpecial = RegExp('[&<>"\']');
+/// The code units [escapeXml] looks at: the markup characters, the ones XML
+/// 1.0 forbids (control characters other than tab, line feed and carriage
+/// return; U+FFFE and U+FFFF), and surrogates (a lone one is forbidden; a
+/// pair is checked as such). Compiled once, as every label, attribute and
+/// hint of every chart is checked against it.
+final _xmlSpecial = RegExp(
+  '[&<>"\'\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿'
+  '\uD800-\uDFFF]',
+);
 
 /// [text] escaped for SVG/XML text and attribute values: `&`, `<`, `>`,
-/// `"` and `'`.
+/// `"` and `'`; and every character XML 1.0 forbids (a control character
+/// such as U+0007, a lone surrogate) replaced by U+FFFD, so the document
+/// stays well-formed: a standalone `.svg` with one would be rejected by an
+/// image viewer.
 ///
 /// Every label, series name and hint goes through this, so a category named
 /// `<b>R&D</b>` is drawn as those characters, never as markup.
@@ -15,14 +24,34 @@ String escapeXml(String text) {
   // Most labels need no escaping: skip the buffer for them.
   if (!text.contains(_xmlSpecial)) return text;
   final out = StringBuffer();
-  for (final c in text.split('')) {
-    out.write(switch (c) {
-      '&' => '&amp;',
-      '<' => '&lt;',
-      '>' => '&gt;',
-      '"' => '&quot;',
-      "'" => '&#39;',
-      _ => c,
+  final units = text.codeUnits;
+  for (var i = 0; i < units.length; i++) {
+    final u = units[i];
+    if (u >= 0xD800 && u <= 0xDBFF) {
+      // A high surrogate: kept with the low one that follows it.
+      if (i + 1 < units.length &&
+          units[i + 1] >= 0xDC00 &&
+          units[i + 1] <= 0xDFFF) {
+        out
+          ..writeCharCode(u)
+          ..writeCharCode(units[++i]);
+      } else {
+        out.write('�');
+      }
+      continue;
+    }
+    out.write(switch (u) {
+      0x26 => '&amp;',
+      0x3C => '&lt;',
+      0x3E => '&gt;',
+      0x22 => '&quot;',
+      0x27 => '&#39;',
+      // Tab, line feed and carriage return are allowed; other controls,
+      // a lone low surrogate and the two non-characters are not.
+      0x09 || 0x0A || 0x0D => String.fromCharCode(u),
+      < 0x20 || 0xFFFE || 0xFFFF => '�',
+      >= 0xDC00 && <= 0xDFFF => '�',
+      _ => String.fromCharCode(u),
     });
   }
   return out.toString();
@@ -102,7 +131,7 @@ class SvgWriter {
   void _attributes(Map<String, Object?> attributes) {
     for (final MapEntry(:key, :value) in attributes.entries) {
       if (value == null) continue;
-      final text = value is num ? svgNum(value) : escapeXml('$value');
+      final text = value is num ? svgNum(value) : _escapeAttribute('$value');
       _out
         ..write(' ')
         ..write(key)
@@ -111,6 +140,24 @@ class SvgWriter {
         ..write('"');
     }
   }
+
+  /// [value] escaped for an attribute: [escapeXml], and line feeds, tabs
+  /// and carriage returns as character references (`&#10;`…). An XML
+  /// parser (a standalone `.svg`, `DOMParser` with `image/svg+xml`)
+  /// normalizes those characters in an attribute to spaces, so a hint's
+  /// lines (`data-hint`, `\n`-separated) would run into one; referenced,
+  /// they are kept. HTML's parser keeps them either way.
+  static String _escapeAttribute(String value) {
+    final escaped = escapeXml(value);
+    if (!escaped.contains(_attributeWhitespace)) return escaped;
+    return escaped
+        .replaceAll('\n', '&#10;')
+        .replaceAll('\t', '&#9;')
+        .replaceAll('\r', '&#13;');
+  }
+
+  /// The characters [_escapeAttribute] writes as references.
+  static final _attributeWhitespace = RegExp('[\n\t\r]');
 
   @override
   String toString() => _out.toString();

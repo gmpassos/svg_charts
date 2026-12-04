@@ -217,6 +217,10 @@ class LineChart implements SvgChart {
       responsive: responsive,
       kind: area ? 'area-chart' : 'line-chart',
     );
+    // The series' names in the legend and the hints: unique, and numbered
+    // when unnamed among several ([seriesNames]), as the hints key values
+    // by name.
+    final names = seriesNames([for (final s in series) s.name]);
     final frame = writeFrame(
       w,
       theme,
@@ -236,7 +240,7 @@ class LineChart implements SvgChart {
         max: yMax,
       ),
       title: title,
-      legend: [for (final s in series) s.name],
+      legend: names,
       legendPosition: legend,
       categoryLabels: xLabels != XLabels.none && n > 0,
       tickFormat: tickFormat,
@@ -253,20 +257,6 @@ class LineChart implements SvgChart {
     // A value past an explicit yMin / yMax is drawn at the axis' end, never
     // over the title, legend or labels.
     double yIn(num v) => y(v).clamp(plot.top, plot.bottom);
-    // The series' names in hints: unnamed ones numbered, and each unique
-    // (a repeated name, or one equal to a number given to an unnamed
-    // series, gets " (2)", " (3)"…), as the hints key values by name.
-    final names = <String>[];
-    for (final (i, s) in series.indexed) {
-      final given = s.name.isEmpty && series.length > 1
-          ? 'series ${i + 1}'
-          : s.name;
-      var name = given;
-      for (var k = 2; names.contains(name); k++) {
-        name = '$given ($k)';
-      }
-      names.add(name);
-    }
     Map<String, num?> valuesAt(int i) => {
       for (final (s, name) in names.indexed) name: at(series[s], i),
     };

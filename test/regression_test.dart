@@ -74,8 +74,8 @@ void main() {
     final grid = [
       for (final l in byClass(byClass(root, 'ticks').single, 'grid'))
         numAttr(l, 'y1'),
-      for (final l in byClass(byClass(root, 'ticks').single, 'axis'))
-        numAttr(l, 'y1'),
+      // The baseline is drawn over the columns, outside the ticks' group.
+      for (final l in byClass(root, 'axis')) numAttr(l, 'y1'),
     ];
     final plotTop = grid.reduce((a, b) => a < b ? a : b);
     final plotBottom = grid.reduce((a, b) => a > b ? a : b);

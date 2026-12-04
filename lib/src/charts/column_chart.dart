@@ -63,6 +63,9 @@ class ColumnChart implements SvgChart {
     this.groupGap = 0.2,
     this.caption,
     this.grid = true,
+    this.valueLabels = false,
+    this.signColors = SignColors.auto,
+    this.integerTicks = false,
   });
 
   /// A chart of one series of [values]; [name] names it in hints.
@@ -87,6 +90,9 @@ class ColumnChart implements SvgChart {
     double groupGap = 0.2,
     String? caption,
     bool grid = true,
+    bool valueLabels = false,
+    SignColors signColors = SignColors.auto,
+    bool integerTicks = false,
   }) : this(
          [Series(values, name: name)],
          labels: labels,
@@ -107,6 +113,9 @@ class ColumnChart implements SvgChart {
          groupGap: groupGap,
          caption: caption,
          grid: grid,
+         valueLabels: valueLabels,
+         signColors: signColors,
+         integerTicks: integerTicks,
        );
 
   /// The data: one value per category in each series.
@@ -182,12 +191,31 @@ class ColumnChart implements SvgChart {
   /// Whether to draw grid lines at the ticks.
   final bool grid;
 
+  /// Whether to write each value at its column's end: above a positive
+  /// column, below a negative one (the side away from zero), so a
+  /// downloaded file reads without hovering. Stacked: each category's total,
+  /// at its stack's end. A value is left out where its column is too narrow
+  /// for its text (the hint still says it); one that would leave the plot
+  /// goes inside its column's end instead.
+  final bool valueLabels;
+
+  /// When a negative value is drawn in the palette's negative colour (by
+  /// default with one series only; see [SignColors]).
+  final SignColors signColors;
+
+  /// Whether every tick of the value axis is a whole number (counts: no
+  /// `0.5` between 0 and 1).
+  final bool integerTicks;
+
   @override
   String render() {
     final n = [
       labels.length,
       for (final s in series) s.values.length,
     ].fold(0, math.max);
+    // Unique, and numbered when unnamed among several: the legend's and
+    // the hints' names ([seriesNames]).
+    final names = seriesNames([for (final s in series) s.name]);
     final w = SvgWriter();
     openChart(
       w,
@@ -223,26 +251,41 @@ class ColumnChart implements SvgChart {
             for (final s in series)
               for (var i = 0; i < n; i++) at(s, i),
           ];
+    var domain = valueDomain(
+      domainValues,
+      baseline: baseline,
+      bars: true,
+      min: yMin,
+      max: yMax,
+    );
+    if (valueLabels) {
+      // Room past the longest columns for their values: the axis runs 12%
+      // of its span further on each side the data reaches (not past an
+      // explicit yMin / yMax), so the values go outside the columns; the
+      // nice ticks round it up.
+      final pad = (domain.max - domain.min) * 0.12;
+      domain = (
+        min: yMin == null && domain.min < 0 ? domain.min - pad : domain.min,
+        max: yMax == null && domain.max > 0 ? domain.max + pad : domain.max,
+      );
+    }
     final frame = writeFrame(
       w,
       theme,
       width: width,
       height: height,
-      domain: valueDomain(
-        domainValues,
-        baseline: baseline,
-        bars: true,
-        min: yMin,
-        max: yMax,
-      ),
+      domain: domain,
       title: title,
-      legend: [for (final s in series) s.name],
+      legend: names,
       legendPosition: legend,
       categoryLabels: xLabels != XLabels.none && n > 0,
       tickFormat: tickFormat,
       grid: grid,
       caption: caption,
       axisNearestZero: true,
+      integerTicks: integerTicks,
+      // Drawn over the columns ([writeBaseline]), not under them.
+      baselineAfterMarks: true,
     );
     final area = frame.area;
     final y = frame.scale;
@@ -262,7 +305,10 @@ class ColumnChart implements SvgChart {
       for (final s in series)
         shares ? totalOf([for (var i = 0; i < n; i++) at(s, i)]) : null,
     ];
-    final single = series.length == 1;
+    // The values to write ([valueLabels]), after the marks (over them):
+    // each column's (a stack's: its category's total) centre, its drawn
+    // ends, its value and the room its text has.
+    final valueTexts = <({double cx, double top, double bottom, num v})>[];
 
     w.open('g', {'class': theme.cls('marks')});
     for (var i = 0; i < n; i++) {
@@ -310,7 +356,7 @@ class ColumnChart implements SvgChart {
           index: i,
           label: label(i),
           value: v,
-          series: series[s].name,
+          series: names[s],
           seriesIndex: s,
         );
         final lines =
@@ -318,7 +364,7 @@ class ColumnChart implements SvgChart {
             markHint(
               mark.label,
               v,
-              measure: series[s].name,
+              measure: names[s],
               total: stacked ? stackTotal : totals[s],
               format: valueFormat,
             );
@@ -343,8 +389,12 @@ class ColumnChart implements SvgChart {
         }
         final h = bottom - top;
         if (h > 0) {
+          // A non-zero value is at least a sliver: 1 px, from its start
+          // (the baseline's side), so a tiny positive column never pokes
+          // below zero nor a negative one above it.
+          if (h < 1 && v > 0) top = bottom - 1;
           final rounded = !stacked || s == (v >= 0 ? lastUp : lastDown);
-          final negative = v < 0 && single;
+          final negative = negativeColored(signColors, series.length, v);
           w.empty('path', {
             'class':
                 '${theme.cls('bar')} '
@@ -353,7 +403,6 @@ class ColumnChart implements SvgChart {
               x,
               top,
               barW,
-              // A non-zero value is at least a sliver: 1 px.
               math.max(h, 1),
               rounded ? math.min(4, barW / 2) : 0,
               v >= 0 ? 'top' : 'bottom',
@@ -363,10 +412,43 @@ class ColumnChart implements SvgChart {
                 : theme.palette.seriesColor(s),
           });
         }
+        // A value cut away by an explicit yMin / yMax (no column drawn at
+        // all) has no label: it would sit on the axis as if it had one.
+        if (valueLabels && !stacked && (h > 0 || v == 0)) {
+          valueTexts.add((
+            cx: x + barW / 2,
+            top: top,
+            bottom: math.max(bottom, top + 1),
+            v: v,
+          ));
+        }
         w.close('g');
+      }
+      // A stack's label: its category's total, at the end of the stack on
+      // the total's side; any category with a value has one (all zeros
+      // read "0", as a single column of 0 does), none without values.
+      if (valueLabels && stacked && series.any((s) => at(s, i) != null)) {
+        final total = up + down;
+        valueTexts.add((
+          cx: groupX + groupW / 2,
+          top: yIn(total >= 0 ? up : 0),
+          bottom: yIn(total >= 0 ? 0 : down),
+          v: total,
+        ));
       }
     }
     w.close('g');
+    // Zero (or the axis' end nearest it) over the columns that start there
+    // (the frame leaves it to the chart: under them, it showed only between
+    // them). An empty chart has it too.
+    writeBaseline(w, theme, area, base);
+    _writeValueTexts(
+      w,
+      valueTexts,
+      area,
+      // Grouped: a column's own width; else its category's slot.
+      room: stacked || series.length == 1 ? slot - 2 : barW + 2,
+    );
     if (xLabels != XLabels.none && n > 0) {
       writeXLabels(
         w,
@@ -379,6 +461,51 @@ class ColumnChart implements SvgChart {
     }
     w.close('svg');
     return w.toString();
+  }
+
+  /// Writes [texts] ([valueLabels]): each value centred on its column, past
+  /// its end away from zero (above a positive column, below a negative
+  /// one), or inside that end when outside would leave the plot (the
+  /// tallest column of an axis ending at its value), in the surface colour
+  /// over the column. Left out when wider than [room] (a column too
+  /// narrow).
+  void _writeValueTexts(
+    SvgWriter w,
+    List<({double cx, double top, double bottom, num v})> texts,
+    PlotArea area, {
+    required double room,
+  }) {
+    if (texts.isEmpty) return;
+    final small = theme.smallFontSize;
+    w.open('g', {'class': theme.cls('values')});
+    for (final t in texts) {
+      final text = valueFormat(t.v);
+      if (estimateTextWidth(text, small) > room) continue;
+      final positive = t.v >= 0;
+      // Outside: above (the baseline 4 px over the column) or below.
+      var y = positive ? t.top - 4 : t.bottom + small + 2;
+      var inside = false;
+      if (positive && y - small < area.top) {
+        y = t.top + small + 2;
+        inside = true;
+      } else if (!positive && y > area.bottom) {
+        y = t.bottom - 4;
+        inside = true;
+      }
+      // Inside a column too short to hold it, the text would spill over
+      // what's around it: left out (the hint still says it).
+      if (inside && t.bottom - t.top < small + 4) continue;
+      w.element('text', text, {
+        'class':
+            '${theme.cls(inside ? 'bg' : 'label')} '
+            '${theme.cls('small')}',
+        'x': t.cx,
+        'y': y,
+        'text-anchor': 'middle',
+        'fill': inside ? theme.palette.surface : theme.palette.textSecondary,
+      });
+    }
+    w.close('g');
   }
 
   @override
@@ -444,7 +571,12 @@ class Histogram implements SvgChart {
         Series([for (final bin in b) bin.count], name: measure),
       ],
       labels: [
-        for (final bin in b) '${binFormat(bin.start)}–${binFormat(bin.end)}',
+        for (final bin in b)
+          // A bin of no width (every value the same) is that value, not
+          // "1–1".
+          bin.start == bin.end
+              ? binFormat(bin.start)
+              : '${binFormat(bin.start)}–${binFormat(bin.end)}',
       ],
       width: width,
       height: height,
@@ -455,6 +587,8 @@ class Histogram implements SvgChart {
       groupGap: 0.04,
       shares: true,
       caption: caption,
+      // Counts: whole ticks, never 0.5.
+      integerTicks: true,
     ).render();
   }
 
