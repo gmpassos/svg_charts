@@ -65,6 +65,7 @@ class PieChart implements SvgChart {
     bool donut = false,
     String? centerLabel,
     int maxSlices = 8,
+    String otherLabel = 'Other',
     NumberFormatter valueFormat = formatNumber,
     bool legend = true,
   }) : this(
@@ -81,6 +82,7 @@ class PieChart implements SvgChart {
          donut: donut,
          centerLabel: centerLabel,
          maxSlices: maxSlices,
+         otherLabel: otherLabel,
          valueFormat: valueFormat,
          legend: legend,
        );

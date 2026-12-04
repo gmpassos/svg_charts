@@ -50,6 +50,7 @@ class BarChart implements SvgChart {
     this.mutedLabels = const {},
     this.rowHeight,
     this.maxLabelWidth,
+    this.signColors = SignColors.auto,
   });
 
   /// A chart of one series of [values]; [name] names it in hints.
@@ -71,6 +72,7 @@ class BarChart implements SvgChart {
     Set<int> mutedLabels = const {},
     double? rowHeight,
     double? maxLabelWidth,
+    SignColors signColors = SignColors.auto,
   }) : this(
          [Series(values, name: name)],
          labels: labels,
@@ -88,6 +90,7 @@ class BarChart implements SvgChart {
          mutedLabels: mutedLabels,
          rowHeight: rowHeight,
          maxLabelWidth: maxLabelWidth,
+         signColors: signColors,
        );
 
   /// The data: one value per category in each series.
@@ -147,6 +150,10 @@ class BarChart implements SvgChart {
   /// full label stays in the hint); by default a third of the width.
   final double? maxLabelWidth;
 
+  /// When a negative value is drawn in the palette's negative colour (by
+  /// default with one series only; see [SignColors]).
+  final SignColors signColors;
+
   @override
   String render() {
     final n = [
@@ -178,7 +185,8 @@ class BarChart implements SvgChart {
     // The header: title and legend.
     var top = 8.0;
     final titleH = (title ?? '').isEmpty ? 0.0 : theme.fontSize + 10;
-    final names = [for (final s in series) s.name];
+    // Unique, and numbered when unnamed among several ([seriesNames]).
+    final names = seriesNames([for (final s in series) s.name]);
     final showLegend = switch (legend) {
       LegendPosition.none => false,
       LegendPosition.auto => series.length >= 2,
@@ -280,19 +288,8 @@ class BarChart implements SvgChart {
       for (final s in series)
         shares ? totalOf([for (var i = 0; i < n; i++) at(s, i)]) : null,
     ];
-    final single = series.length == 1;
 
     w.open('g', {'class': theme.cls('marks')});
-    if (hasNegative && n > 0) {
-      w.empty('line', {
-        'class': theme.cls('axis'),
-        'x1': zero,
-        'y1': top,
-        'x2': zero,
-        'y2': top + rowsH,
-        'stroke': theme.palette.axis,
-      });
-    }
     for (final (r, i) in order.indexed) {
       final rowTop = top + r * row;
       // Rows squeezed by a fixed height keep their bars inside them: the
@@ -348,7 +345,7 @@ class BarChart implements SvgChart {
           index: i,
           label: label(i),
           value: v,
-          series: series[s].name,
+          series: names[s],
           seriesIndex: s,
         );
         final lines =
@@ -356,7 +353,7 @@ class BarChart implements SvgChart {
             markHint(
               mark.label,
               v,
-              measure: series[s].name,
+              measure: names[s],
               total: stacked ? stackTotal : totals[s],
               format: valueFormat,
             );
@@ -379,7 +376,7 @@ class BarChart implements SvgChart {
         }
         if (hi - lo > 0 || v != 0) {
           final rounded = !stacked || s == (v >= 0 ? lastUp : lastDown);
-          final negative = v < 0 && single;
+          final negative = negativeColored(signColors, series.length, v);
           w.empty('path', {
             'class':
                 '${theme.cls('bar')} '
@@ -414,6 +411,18 @@ class BarChart implements SvgChart {
       }
     }
     w.close('g');
+    // The zero axis, with values of both signs: over the bars that start at
+    // it (drawn before them, it showed only between the rows' bars).
+    if (hasNegative && n > 0) {
+      w.empty('line', {
+        'class': theme.cls('axis'),
+        'x1': zero,
+        'y1': top,
+        'x2': zero,
+        'y2': top + rowsH,
+        'stroke': theme.palette.axis,
+      });
+    }
     if (showLegend && !legendTop) {
       writeLegend(w, theme, names, x: 8, y: total - legendH, width: width - 16);
     }

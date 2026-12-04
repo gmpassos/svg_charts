@@ -57,8 +57,20 @@ num niceStep(num span, int maxTicks) {
 ///
 /// The first tick is at or below [min] and the last at or above [max], so
 /// the axis always contains the data. A flat range (`min == max`) is widened
-/// around its value: a single value still gets an axis.
-List<num> niceTicks(num min, num max, {int maxTicks = 5}) {
+/// around its value: a single value still gets an axis. With [integers]
+/// (counts), every tick is a whole number: the step is never below 1, nor
+/// 2.5.
+///
+/// Any magnitude a `double` holds gets ticks: values as tiny as `1e-15`
+/// are rounded at their own precision (never all to `0`), and a range so
+/// wide that its span, or its last tick, isn't finite falls back to its
+/// own ends.
+List<num> niceTicks(
+  num min,
+  num max, {
+  int maxTicks = 5,
+  bool integers = false,
+}) {
   if (!min.isFinite || !max.isFinite) return const [0, 1];
   if (min > max) (min, max) = (max, min);
   if (min == max) {
@@ -70,15 +82,28 @@ List<num> niceTicks(num min, num max, {int maxTicks = 5}) {
     max += pad;
     if (nonNegative && min < 0) min = 0;
   }
-  final step = niceStep(max - min, maxTicks);
+  final span = max - min;
+  // `-1e308` to `1e308`: a span past the largest double. No round step
+  // exists; the range's own ends are its axis.
+  if (!span.isFinite) return [min, max];
+  var step = niceStep(span, maxTicks);
+  if (integers && step != step.roundToDouble()) {
+    // 0.5 → 1, 2.5 → 5: the next step that is whole.
+    step = step < 1 ? 1 : step * 2;
+  }
   final start = (min / step).floor() * step;
   final ticks = <num>[];
   // An index, not repeated addition: 0.1 + 0.2 drifts, 3 * 0.1 is exact
-  // enough once rounded to the step's precision.
+  // enough once rounded to the step's precision. A nice step needs at most
+  // maxTicks + 2 ticks; past a generous bound, or past the largest double,
+  // something can't be held (the precision, the magnitude), and the range's
+  // ends are its axis.
+  final bound = maxTicks * 4 + 8;
   for (var i = 0; ; i++) {
     final t = _roundToStep(start + i * step, step);
+    if (!t.isFinite || i > bound) return [min, max];
     ticks.add(t);
-    if (t >= max || i > 1000) break;
+    if (t >= max) break;
   }
   return ticks;
 }
@@ -89,9 +114,14 @@ num _roundToStep(num v, num step) {
   // would saturate on the VM at 9.2e18 (the ticks would never reach the
   // top), while the web would stay exact.
   if (step >= 1) return v.abs() < 1e15 ? v.round() : v.roundToDouble();
-  final decimals = (-(math.log(step) / math.ln10).floor() + 1).clamp(0, 12);
-  final factor = math.pow(10, decimals);
-  final r = (v * factor).round() / factor;
+  // As many decimals as the step has, however small (`5e-16` needs 17): a
+  // cap at 12 rounded tiny ticks all to 0, which never reached the top.
+  final decimals = math.max(0, -(math.log(step) / math.ln10).floor() + 1);
+  final factor = math.pow(10.0, decimals);
+  final scaled = v * factor;
+  // Past what a double holds as a whole number, rounding can't help.
+  if (!factor.isFinite || !scaled.isFinite || scaled.abs() > 9e15) return v;
+  final r = scaled.round() / factor;
   return r == r.roundToDouble() && r.abs() < 1e15 ? r.round() : r;
 }
 

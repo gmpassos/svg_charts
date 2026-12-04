@@ -1,3 +1,50 @@
+## 0.3.0
+
+**Values on columns, sign colours, whole ticks.** The defaults are unchanged
+except where noted below.
+
+- `ColumnChart` (and `.of`):
+  - **`valueLabels:`** writes each value at its column's end, away from zero:
+    above a positive column, below a negative one. A stack shows its
+    category's total. The axis runs 12% further on each side the data
+    reaches, so the values sit outside the columns; with an explicit `yMin` /
+    `yMax` a value that can't fit goes inside its column's end. A value is
+    left out where its column is too narrow for its text.
+  - **`signColors:`** (`SignColors.auto`, `always`, `never`) decides when a
+    negative value takes the palette's negative colour: with one series only
+    (as before), with several series too, or never. `BarChart` takes it as
+    well.
+  - **`integerTicks:`** keeps the value axis to whole numbers (no 0.5 between
+    0 and 1). `Histogram` turns it on, since it draws counts.
+- **The zero axis is drawn over the columns and bars.** Before, they covered
+  it, and with values of both signs it showed only between them.
+- **Unnamed series are named.** With several series, an unnamed one is
+  `series 2` in the legend and the hints (`ColumnChart` and `BarChart` had
+  blank legend entries and hints that didn't say the series; `LineChart`'s
+  legend was blank). A repeated name gets ` (2)`.
+- `PieChart.of` takes `otherLabel:`, as the main constructor does.
+- `niceTicks` takes `integers:`.
+
+Fixes:
+
+- **Tiny and huge values:**
+  - `niceTicks` rounded ticks to at most 12 decimals, so values like `1e-15`
+    gave a thousand ticks all labelled `0` (a 184 KB SVG). They now round at
+    their own precision.
+  - A span past the largest double (`-1e308` to `1e308`), or a last tick past
+    it, now falls back to the range's own ends instead of a thousand ticks or
+    an `Infinity` tick.
+- **Characters XML forbids:** a control character (U+0007…), U+FFFE/FFFF or a
+  lone surrogate in a label made a standalone `.svg` invalid, and an image
+  viewer rejected it. `escapeXml` now writes U+FFFD in their place.
+- **The 1 px minimum of a tiny positive column** extended below zero
+  (`[-100, 0.2]`). It now grows up from the baseline.
+- **`StatTile`:** the change ran over the sparkline and past the tile, so it is
+  now cut to the room left. A change of zero (`0%`) had an up arrow and now
+  has none, unless `up:` says otherwise.
+- **`Histogram`:** a bin of one value (every value equal) is labelled with it,
+  not `1–1`.
+
 ## 0.2.0
 
 **Where a value axis starts.** A new `ScaleBaseline` enum chooses whether a

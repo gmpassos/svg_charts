@@ -118,13 +118,30 @@ ColumnChart(
 ![Orders by status, stacked](doc/images/column_stacked.svg)
 ![Sales by channel, grouped](doc/images/column_grouped.svg)
 
-Negative values hang below the baseline, in the palette's negative colour
-(several series keep their own colours, as colour names the series):
+Negative values hang below the zero axis, in the palette's negative colour.
+`valueLabels: true` writes each value at its column's end, away from zero, and
+gives the axis room for them:
+
+```dart
+ColumnChart.of(
+  [12, -4, 8, -9, 15, 3, -2, 6],
+  labels: ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'],
+  title: 'Net change',
+  valueLabels: true,
+);
+```
 
 ![Net change](doc/images/column_negative.svg)
 
+`signColors` decides when a negative value takes the negative colour. With
+`SignColors.auto` (the default), only one series does, since with several the
+colour names the series. `SignColors.always` applies it to several series as
+well, and `SignColors.never` turns it off for a negative that isn't bad news,
+such as a cost that fell. `BarChart` takes `signColors` too. `integerTicks:
+true` keeps the value axis to whole numbers for counts.
+
 `Histogram(values, bins: 16)` counts values into equal-width bins, each hint
-giving its range, count and share:
+giving its range, count and share. Its ticks are whole numbers:
 
 ![Response time](doc/images/histogram.svg)
 

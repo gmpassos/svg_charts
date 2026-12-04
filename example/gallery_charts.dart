@@ -63,6 +63,8 @@ Map<String, SvgChart> galleryCharts([SvgChartTheme theme = readmeTheme]) => {
     name: 'net',
     labels: const ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'],
     title: 'Net change',
+    // Each value at its column's end, away from zero.
+    valueLabels: true,
     theme: theme,
   ),
   'histogram': Histogram(

@@ -42,7 +42,13 @@
 library;
 
 export 'src/chart.dart'
-    show LegendPosition, SvgChart, XLabels, estimateTextWidth, truncateText;
+    show
+        LegendPosition,
+        SignColors,
+        SvgChart,
+        XLabels,
+        estimateTextWidth,
+        truncateText;
 export 'src/charts/bar_chart.dart' show BarChart;
 export 'src/charts/column_chart.dart' show BarMode, ColumnChart, Histogram;
 export 'src/charts/gauge.dart' show Gauge, Meter;

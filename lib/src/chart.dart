@@ -50,6 +50,51 @@ enum XLabels {
   none,
 }
 
+/// When a column or bar chart draws a negative value in the palette's
+/// negative colour ([SvgPalette.negative]) instead of its series' colour.
+enum SignColors {
+  /// With a single series only: its colour says nothing, the sign does.
+  /// Several series keep their own colours, as colour names the series.
+  auto,
+
+  /// Always, several series included (each negative value in the negative
+  /// colour, the series' own colour for the rest).
+  always,
+
+  /// Never: a negative value isn't bad news here (a cost that fell), and
+  /// the bar's side of the zero axis says its sign.
+  never,
+}
+
+/// Whether a value [v] of a chart of [seriesCount] series is drawn in the
+/// negative colour, by [signColors]. Shared by the column and bar charts.
+bool negativeColored(SignColors signColors, int seriesCount, num v) =>
+    v < 0 &&
+    switch (signColors) {
+      SignColors.auto => seriesCount == 1,
+      SignColors.always => true,
+      SignColors.never => false,
+    };
+
+/// The names [given] (series' names, in order) as legends and hints show
+/// them: each unique, and an unnamed one, among several, numbered
+/// (`series 2`); a repeated name, or one equal to an unnamed series'
+/// number, gets ` (2)`, ` (3)`… So a legend never has a blank entry, and
+/// hints, which key values by name, never mix two series. A single
+/// unnamed series stays unnamed (its title names it).
+List<String> seriesNames(List<String> given) {
+  final names = <String>[];
+  for (final (i, name) in given.indexed) {
+    final base = name.isEmpty && given.length > 1 ? 'series ${i + 1}' : name;
+    var unique = base;
+    for (var k = 2; names.contains(unique); k++) {
+      unique = '$base ($k)';
+    }
+    names.add(unique);
+  }
+  return names;
+}
+
 /// The width [text] takes at [fontSize], estimated (no font metrics
 /// outside a browser): 0.6 em per character, a little less for narrow
 /// ones. Used to lay out labels and keep them inside the chart.
@@ -317,7 +362,11 @@ class Frame {
 /// When zero isn't a tick, an axis line is drawn at the plot's bottom; with
 /// [axisNearestZero] (columns and areas) it is drawn at the domain's end
 /// nearest zero instead, where their marks start: the top for a domain
-/// wholly below zero, as negative columns hang from there.
+/// wholly below zero, as negative columns hang from there. With
+/// [baselineAfterMarks] that line (zero's, or the baseline's) is left to
+/// the chart, which draws it over its marks ([writeBaseline]): columns
+/// starting there would cover it. With [integerTicks] (counts) every tick
+/// is a whole number.
 Frame writeFrame(
   SvgWriter w,
   SvgChartTheme theme, {
@@ -332,6 +381,8 @@ Frame writeFrame(
   bool grid = true,
   String? caption,
   bool axisNearestZero = false,
+  bool integerTicks = false,
+  bool baselineAfterMarks = false,
 }) {
   final small = theme.smallFontSize;
   var top = 8.0;
@@ -370,6 +421,7 @@ Frame writeFrame(
     domain.min,
     domain.max,
     maxTicks: math.max(2, (bottom - top) ~/ 32),
+    integers: integerTicks,
   );
   final tickTexts = [for (final t in ticks) tickFormat(t)];
   final tickWidth = tickTexts.fold<double>(
@@ -382,7 +434,8 @@ Frame writeFrame(
   for (final (i, t) in ticks.indexed) {
     final y = scale(t);
     final zero = t == 0;
-    if (grid || zero) {
+    // The zero line is the chart's to draw, over its marks.
+    if ((grid || zero) && !(zero && baselineAfterMarks)) {
       w.empty('line', {
         'class': theme.cls(zero ? 'axis' : 'grid'),
         'x1': area.left,
@@ -401,7 +454,7 @@ Frame writeFrame(
     });
   }
   // The baseline when zero isn't a tick (a domain above or below it).
-  if (!ticks.contains(0)) {
+  if (!ticks.contains(0) && !baselineAfterMarks) {
     final axisY = axisNearestZero && ticks.last < 0 ? area.top : area.bottom;
     w.empty('line', {
       'class': theme.cls('axis'),
@@ -426,6 +479,21 @@ Frame writeFrame(
   }
   return Frame(area, scale, ticks);
 }
+
+/// The value axis' baseline across [area] at [y] (zero, or the axis' end
+/// nearest it), over the marks: drawn under them (by [writeFrame]),
+/// columns starting there covered it, and with values of both signs it
+/// showed only between the columns. Used by `ColumnChart`, with
+/// [writeFrame]'s `baselineAfterMarks`.
+void writeBaseline(SvgWriter w, SvgChartTheme theme, PlotArea area, double y) =>
+    w.empty('line', {
+      'class': theme.cls('axis'),
+      'x1': area.left,
+      'y1': y,
+      'x2': area.right,
+      'y2': y,
+      'stroke': theme.palette.axis,
+    });
 
 /// The indexes of [labels] to write along an axis [area].width wide, one
 /// per [centers] position, by [mode]: as many as fit with a gap, the first
