@@ -86,7 +86,8 @@ class StatTile implements SvgChart {
   final Trend trend;
 
   /// Whether the change goes up (▲) or down (▼); by default read from
-  /// [delta]'s sign (a leading `-` or `−` is down).
+  /// [delta]'s sign (a leading `-` or `−` is down), and none when its first
+  /// number is zero (`0%`).
   final bool? up;
 
   /// A trend drawn as a sparkline under the value.
@@ -149,9 +150,9 @@ class StatTile implements SvgChart {
         Trend.neutral => 'tick',
       };
       // The room it has: the tile's width, or what the sparkline (in the
-      // lower right, level with it) leaves; cut with `…` past it (the
-      // tile's hint keeps it whole).
-      final room = trendValues.isEmpty ? width - 16 : width / 2 - 8;
+      // lower right from x = width / 2, level with it) leaves, less an
+      // 8 px gap; cut with `…` past it (the tile's hint keeps it whole).
+      final room = trendValues.isEmpty ? width - 16 : width / 2 - 16;
       w.element('text', truncateText('$arrow$d', room, small), {
         'class': '${theme.cls(cls)} ${theme.cls('small')}',
         'x': 8,
@@ -188,7 +189,9 @@ class StatTile implements SvgChart {
   }
 
   /// Whether [delta]'s first number is zero (`0%`, `+0.0`, `0 since
-  /// yesterday`): a change with no direction.
+  /// yesterday`): a change with no direction. A heuristic, by that first
+  /// number only: `Q1: 0%` reads its `1`, `00:00` reads zero. Give [up]
+  /// for a change it would misread.
   static bool _isZeroChange(String delta) {
     final m = RegExp(r'\d+(?:[.,]\d+)?').firstMatch(delta);
     if (m == null) return false;

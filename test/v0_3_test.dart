@@ -46,6 +46,16 @@ void main() {
       expect(ticks.last, greaterThanOrEqualTo(1.7e308));
     });
 
+    test('a 2.5 step keeps its halves (evenly spaced, covering the data)', () {
+      // Its ticks went through the whole-number rounding: 7.5 became 8.
+      expect(niceTicks(7.6, 12.1, maxTicks: 2), [7.5, 10, 12.5]);
+      final t = niceTicks(7.655, 12.06, maxTicks: 2);
+      expect(t.first, lessThanOrEqualTo(7.655));
+      expect(t.last, greaterThanOrEqualTo(12.06));
+      // Whole steps are unchanged.
+      expect(niceTicks(0, 100), [0, 20, 40, 60, 80, 100]);
+    });
+
     test('integers: whole ticks for counts', () {
       expect(niceTicks(0, 2), [0, 0.5, 1, 1.5, 2]);
       expect(niceTicks(0, 2, integers: true), [0, 1, 2]);
@@ -75,6 +85,17 @@ void main() {
       expect(escapeXml('lone \uDE00 here'), 'lone � here');
       // A pair (an emoji) is kept.
       expect(escapeXml('😀 <ok>'), '😀 &lt;ok&gt;');
+    });
+
+    test('attributes keep their line breaks as references', () {
+      final w = SvgWriter()..empty('x', {'h': 'a\nb\tc\rd'});
+      expect(w.toString(), '<x h="a&#10;b&#9;c&#13;d"/>');
+      // A hint, parsed as XML, keeps its lines (raw, a parser would make
+      // them spaces).
+      final root = parseSvg(
+        ColumnChart.of([3], labels: const ['Jan'], name: 'orders').render(),
+      );
+      expect(hintsOf(root).single, 'Jan\norders: 3');
     });
 
     test('a chart of such labels is well-formed XML', () {
@@ -145,6 +166,59 @@ void main() {
       );
       final first = valuesOf(root).first;
       expect(first.getAttribute('class'), contains('svgc-bg'));
+    });
+
+    test('an explicit yMin: the lowest negative value goes inside', () {
+      final root = parseSvg(
+        ColumnChart.of([-10, 5], yMin: -10, valueLabels: true).render(),
+      );
+      final texts = valuesOf(root);
+      expect(texts.first.innerText, '-10');
+      expect(texts.first.getAttribute('class'), contains('svgc-bg'));
+      // Inside its column, above its end.
+      expect(numAttr(texts.first, 'y'), lessThan(barsOf(root).first.bottom));
+    });
+
+    test('a value cut away by the axis, or a column too short for it '
+        'inside, has no label', () {
+      // -5 under yMin 0: no column, no label (it was invisible text).
+      expect(
+        [
+          for (final t in valuesOf(
+            parseSvg(
+              ColumnChart.of([-5, 100], yMin: 0, valueLabels: true).render(),
+            ),
+          ))
+            t.innerText,
+        ],
+        ['100'],
+      );
+      // 10 under yMin 50: none on the axis as if it were drawn.
+      expect(
+        [
+          for (final t in valuesOf(
+            parseSvg(
+              ColumnChart.of([10, 80], yMin: 50, valueLabels: true).render(),
+            ),
+          ))
+            t.innerText,
+        ],
+        ['80'],
+      );
+    });
+
+    test('stacked zeros read "0", as a column of 0 does', () {
+      final root = parseSvg(
+        ColumnChart(
+          const [
+            Series([0, 4], name: 'a'),
+            Series([0, 2], name: 'b'),
+          ],
+          mode: BarMode.stacked,
+          valueLabels: true,
+        ).render(),
+      );
+      expect([for (final t in valuesOf(root)) t.innerText], ['0', '6']);
     });
   });
 

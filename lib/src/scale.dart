@@ -112,8 +112,12 @@ List<num> niceTicks(
 num _roundToStep(num v, num step) {
   // A whole step needs no rounding; and past 1e15 rounding through an int
   // would saturate on the VM at 9.2e18 (the ticks would never reach the
-  // top), while the web would stay exact.
-  if (step >= 1) return v.abs() < 1e15 ? v.round() : v.roundToDouble();
+  // top), while the web would stay exact. Only a whole step: 2.5 isn't
+  // (7.5 rounded to 8 spaced the ticks unevenly, and could start the axis
+  // above the data); it takes the decimals below.
+  if (step >= 1 && step == step.roundToDouble()) {
+    return v.abs() < 1e15 ? v.round() : v.roundToDouble();
+  }
   // As many decimals as the step has, however small (`5e-16` needs 17): a
   // cap at 12 rounded tiny ticks all to 0, which never reached the top.
   final decimals = math.max(0, -(math.log(step) / math.ln10).floor() + 1);

@@ -412,7 +412,9 @@ class ColumnChart implements SvgChart {
                 : theme.palette.seriesColor(s),
           });
         }
-        if (valueLabels && !stacked) {
+        // A value cut away by an explicit yMin / yMax (no column drawn at
+        // all) has no label: it would sit on the axis as if it had one.
+        if (valueLabels && !stacked && (h > 0 || v == 0)) {
           valueTexts.add((
             cx: x + barW / 2,
             top: top,
@@ -423,8 +425,9 @@ class ColumnChart implements SvgChart {
         w.close('g');
       }
       // A stack's label: its category's total, at the end of the stack on
-      // the total's side.
-      if (valueLabels && stacked && (lastUp >= 0 || lastDown >= 0)) {
+      // the total's side; any category with a value has one (all zeros
+      // read "0", as a single column of 0 does), none without values.
+      if (valueLabels && stacked && series.any((s) => at(s, i) != null)) {
         final total = up + down;
         valueTexts.add((
           cx: groupX + groupW / 2,
@@ -489,6 +492,9 @@ class ColumnChart implements SvgChart {
         y = t.bottom - 4;
         inside = true;
       }
+      // Inside a column too short to hold it, the text would spill over
+      // what's around it: left out (the hint still says it).
+      if (inside && t.bottom - t.top < small + 4) continue;
       w.element('text', text, {
         'class':
             '${theme.cls(inside ? 'bg' : 'label')} '

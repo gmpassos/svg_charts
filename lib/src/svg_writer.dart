@@ -131,7 +131,7 @@ class SvgWriter {
   void _attributes(Map<String, Object?> attributes) {
     for (final MapEntry(:key, :value) in attributes.entries) {
       if (value == null) continue;
-      final text = value is num ? svgNum(value) : escapeXml('$value');
+      final text = value is num ? svgNum(value) : _escapeAttribute('$value');
       _out
         ..write(' ')
         ..write(key)
@@ -140,6 +140,24 @@ class SvgWriter {
         ..write('"');
     }
   }
+
+  /// [value] escaped for an attribute: [escapeXml], and line feeds, tabs
+  /// and carriage returns as character references (`&#10;`…). An XML
+  /// parser (a standalone `.svg`, `DOMParser` with `image/svg+xml`)
+  /// normalizes those characters in an attribute to spaces, so a hint's
+  /// lines (`data-hint`, `\n`-separated) would run into one; referenced,
+  /// they are kept. HTML's parser keeps them either way.
+  static String _escapeAttribute(String value) {
+    final escaped = escapeXml(value);
+    if (!escaped.contains(_attributeWhitespace)) return escaped;
+    return escaped
+        .replaceAll('\n', '&#10;')
+        .replaceAll('\t', '&#9;')
+        .replaceAll('\r', '&#13;');
+  }
+
+  /// The characters [_escapeAttribute] writes as references.
+  static final _attributeWhitespace = RegExp('[\n\t\r]');
 
   @override
   String toString() => _out.toString();
